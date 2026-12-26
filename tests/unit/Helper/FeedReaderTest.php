@@ -13,7 +13,9 @@ use Wallabag\Helper\FeedReader;
 
 final class FeedReaderTest extends TestCase
 {
-    /** @dataProvider formats */
+    /**
+     * @dataProvider formats
+     */
     public function testRecognizesDirectFeed(string $xml): void
     {
         $url = 'https://8.8.8.8/feed';
@@ -33,7 +35,10 @@ final class FeedReaderTest extends TestCase
 
     public function testDiscoversAtomRelativeToFinalPageBeforeRss(): void
     {
-        $redirect = new MockResponse('', ['http_code' => 302, 'redirect_url' => 'https://8.8.8.8:8443/blog/']);
+        $redirect = new MockResponse('', [
+            'http_code' => 302,
+            'redirect_url' => 'https://8.8.8.8:8443/blog/',
+        ]);
         $page = <<<'HTML'
             <html><head>
                 <link rel="stylesheet" type="text/css" href="/site.css">
@@ -70,7 +75,9 @@ final class FeedReaderTest extends TestCase
     public function testDoesNotDiscoverFromAnUnsuccessfulHttpResponse(): void
     {
         $page = '<html><head><link rel="alternate" type="application/rss+xml" href="/rss"></head></html>';
-        $client = new MockHttpClient(new MockResponse($page, ['http_code' => 404]));
+        $client = new MockHttpClient(new MockResponse($page, [
+            'http_code' => 404,
+        ]));
 
         $this->expectException(ClientExceptionInterface::class);
 
@@ -84,7 +91,10 @@ final class FeedReaderTest extends TestCase
     public function testReadsArticlesAndRecordsTheFinalFeedUrl(): void
     {
         $url = 'https://8.8.8.8/feed.xml';
-        $redirect = new MockResponse('', ['http_code' => 302, 'redirect_url' => $url]);
+        $redirect = new MockResponse('', [
+            'http_code' => 302,
+            'redirect_url' => $url,
+        ]);
         $rss = <<<'XML'
             <rss version="2.0"><channel>
                 <title>Example</title>
@@ -119,7 +129,9 @@ final class FeedReaderTest extends TestCase
         }
     }
 
-    /** @dataProvider responsesWithoutFeeds */
+    /**
+     * @dataProvider responsesWithoutFeeds
+     */
     public function testRejectsResponsesWithoutAFeed(string $body): void
     {
         $reader = new FeedReader('wallabag', new MockHttpClient(new MockResponse($body)));
@@ -143,7 +155,10 @@ final class FeedReaderTest extends TestCase
 
     public function testRejectsRedirectToPrivateDestination(): void
     {
-        $response = new MockResponse('', ['http_code' => 302, 'redirect_url' => 'http://127.0.0.1/']);
+        $response = new MockResponse('', [
+            'http_code' => 302,
+            'redirect_url' => 'http://127.0.0.1/',
+        ]);
         $this->expectException(TransportExceptionInterface::class);
         (new FeedReader('wallabag', new MockHttpClient($response)))->resolve('https://8.8.8.8/');
     }

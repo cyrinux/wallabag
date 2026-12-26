@@ -5,6 +5,7 @@ namespace Wallabag\Tests\Functional\Controller;
 use Craue\ConfigBundle\Util\Config;
 use Doctrine\ORM\EntityManagerInterface;
 use Graby\Graby;
+use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Wallabag\Entity\Annotation;
 use Wallabag\Entity\Config as ConfigEntity;
@@ -117,7 +118,9 @@ class EntryControllerTest extends WallabagTestCase
         $this->assertCount(5, $crawler->filter($this->entryDataTestAttribute));
 
         // Good URL
-        $client->request('GET', '/bookmarklet', ['url' => $this->url]);
+        $client->request('GET', '/bookmarklet', [
+            'url' => $this->url,
+        ]);
         $this->assertSame(302, $client->getResponse()->getStatusCode());
         $client->followRedirect();
         $client->request('GET', '/');
@@ -144,7 +147,7 @@ class EntryControllerTest extends WallabagTestCase
 
         $form = $crawler->filter('form[name=entry]')->form();
 
-        $crawler = $client->submit($form);
+        $client->submit($form);
 
         $this->assertSame(302, $client->getResponse()->getStatusCode());
     }
@@ -177,8 +180,6 @@ class EntryControllerTest extends WallabagTestCase
             ->get(EntityManagerInterface::class)
             ->getRepository(Entry::class)
             ->findByUrlAndUserId($this->url, $this->getLoggedInUserId());
-
-        $author = $content->getPublishedBy();
 
         $this->assertInstanceOf(Entry::class, $content);
         $this->assertSame($this->url, $content->getUrl());
@@ -625,6 +626,7 @@ class EntryControllerTest extends WallabagTestCase
         $client->submit($crawler->selectButton('entry.view.left_menu.re_fetch_content')->form());
 
         $this->assertSame(302, $client->getResponse()->getStatusCode());
+        $this->assertSame(['flashes.entry.notice.entry_reloaded_failed'], $client->getContainer()->get(SessionInterface::class)->getFlashBag()->get('notice'));
 
         // force EntityManager to clear previous entity
         // otherwise, retrieve the same entity will retrieve change from the previous request :0
@@ -634,6 +636,40 @@ class EntryControllerTest extends WallabagTestCase
             ->find($entry->getId());
 
         $this->assertNotSame($client->getContainer()->getParameter('wallabag.fetching_error_message'), $newContent->getContent());
+    }
+
+    public function testReloadShowsOnlyTheReloadedMessage(): void
+    {
+        $this->logInAs('admin');
+        $client = $this->getTestClient();
+
+        $entry = new Entry($this->getLoggedInUser());
+        $entry->setUrl('http://0.0.0.0/reloaded.html');
+        $this->getEntityManager()->persist($entry);
+        $this->getEntityManager()->flush();
+
+        $contentProxy = $this->getMockBuilder(ContentProxy::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['updateEntry'])
+            ->getMock();
+        $contentProxy->method('updateEntry')
+            ->willReturnCallback(static function (Entry $entry): void {
+                $entry->setTitle('Reloaded title');
+                $entry->setContent('<p>Reloaded content.</p>');
+                $entry->setDomainName('0.0.0.0');
+            });
+
+        $crawler = $client->request('GET', '/view/' . $entry->getId());
+        $form = $crawler->selectButton('entry.view.left_menu.re_fetch_content')->form();
+
+        $cookie = $client->getCookieJar()->all();
+        $client = $this->getNewClient();
+        $client->getCookieJar()->set($cookie[0]);
+        $client->getContainer()->set(ContentProxy::class, $contentProxy);
+        $client->submit($form);
+
+        $this->assertSame(302, $client->getResponse()->getStatusCode());
+        $this->assertSame(['flashes.entry.notice.entry_reloaded'], $client->getContainer()->get(SessionInterface::class)->getFlashBag()->get('notice'));
     }
 
     public function testEdit(): void
@@ -889,7 +925,9 @@ class EntryControllerTest extends WallabagTestCase
         $this->assertSame('/archive/list', $crawler->filter('.left-bar li.border-bottom a')->attr('href'));
         $this->assertCount(1, $crawler->filter('nav a[href="/archive/list"] i:contains("arrow_back")'));
 
-        $client->submit($crawler->filter('form[name=tag]')->form(), ['tag[label]' => 'back-button']);
+        $client->submit($crawler->filter('form[name=tag]')->form(), [
+            'tag[label]' => 'back-button',
+        ]);
         $this->assertSame($viewUrl, $client->getResponse()->headers->get('Location'));
 
         $crawler = $client->request('GET', $viewUrl);
@@ -1871,7 +1909,9 @@ class EntryControllerTest extends WallabagTestCase
         $crawler = $client->request('GET', '/unread/list');
 
         $form = $crawler->filter('form[name=search]')->form();
-        $crawler = $client->submit($form, ['search_entry[term]' => 'QWERTYuiop']);
+        $crawler = $client->submit($form, [
+            'search_entry[term]' => 'QWERTYuiop',
+        ]);
 
         $this->assertCount(1, $crawler->filter($this->entryDataTestAttribute));
         $this->assertStringContainsString('/view/' . $entry->getId(), $crawler->filter($this->entryDataTestAttribute)->html());
@@ -2052,7 +2092,6 @@ class EntryControllerTest extends WallabagTestCase
         $this->logInAs('admin');
         $client = $this->getTestClient();
 
-        $container = $client->getContainer();
         $contentProxy = $this->getMockBuilder(ContentProxy::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['updateEntry'])
@@ -2088,7 +2127,6 @@ class EntryControllerTest extends WallabagTestCase
             ->getRepository(Entry::class)
             ->findByUrlAndUserId($url, $this->getLoggedInUserId());
 
-        $authors = $content->getPublishedBy();
         $this->assertSame('email_tracking.pdf', $content->getTitle());
         $this->assertSame('example.com', $content->getDomainName());
     }
@@ -2137,6 +2175,79 @@ class EntryControllerTest extends WallabagTestCase
         $client->request('GET', '/all/random');
         $this->assertSame(302, $client->getResponse()->getStatusCode());
         $this->assertStringContainsString('/view/', $client->getResponse()->getTargetUrl(), 'All random');
+    }
+
+    public function testRandomFromFilteredList(): void
+    {
+        $this->logInAs('admin');
+        $client = $this->getTestClient();
+
+        $crawler = $client->request('GET', '/unread/list');
+        $this->assertSame('/unread/random', $crawler->filter('a[href*="/random"]')->attr('href'));
+
+        // the unread status is checked by default when filtering from the unread list
+        $form = $crawler->filter('button[id=submit-filter]')->form();
+        $crawler = $client->submit($form, [
+            'entry_filter[language]' => 'de',
+        ]);
+
+        // entry6 is in German too, but it is archived
+        $this->assertCount(1, $crawler->filter($this->entryDataTestAttribute));
+
+        $randomLink = $crawler->filter('a[href*="/random"]')->link();
+        $this->assertStringContainsString('entry_filter%5BisUnread%5D=1', $randomLink->getUri());
+        $this->assertStringContainsString('entry_filter%5Blanguage%5D=de', $randomLink->getUri());
+
+        $client->click($randomLink);
+
+        $entry = $this->getEntityManager()
+            ->getRepository(Entry::class)
+            ->findByUrlAndUserId('http://0.0.0.0/entry7', $this->getLoggedInUserId());
+
+        $this->assertSame(302, $client->getResponse()->getStatusCode());
+        $this->assertStringEndsWith('/view/' . $entry->getId(), $client->getResponse()->getTargetUrl());
+    }
+
+    public function testRandomWithFiltersMatchingNoEntry(): void
+    {
+        $this->logInAs('admin');
+        $client = $this->getTestClient();
+
+        // the only starred entry is in French
+        $client->request('GET', '/starred/random', [
+            'entry_filter' => ['language' => 'de'],
+        ]);
+
+        $this->assertSame(302, $client->getResponse()->getStatusCode());
+        $this->assertSame('/starred/list?entry_filter%5Blanguage%5D=de', $client->getResponse()->getTargetUrl());
+
+        $crawler = $client->followRedirect();
+
+        $this->assertCount(0, $crawler->filter($this->entryDataTestAttribute));
+        $this->assertStringContainsString('flashes.entry.notice.no_random_entry', $crawler->filter('body')->extract(['_text'])[0]);
+    }
+
+    public function testRandomFromAnnotatedListFilteredOnAnnotatedStatus(): void
+    {
+        $this->logInAs('admin');
+        $client = $this->getTestClient();
+
+        // the annotated list already joins the annotations, the annotated filter must not join them again
+        $crawler = $client->request('GET', '/annotated/list', [
+            'entry_filter' => ['isAnnotated' => 1, 'language' => 'fr'],
+        ]);
+
+        $this->assertSame(200, $client->getResponse()->getStatusCode());
+        $this->assertCount(1, $crawler->filter($this->entryDataTestAttribute));
+
+        $client->click($crawler->filter('a[href*="/random"]')->link());
+
+        $entry = $this->getEntityManager()
+            ->getRepository(Entry::class)
+            ->findByUrlAndUserId('http://0.0.0.0/entry2', $this->getLoggedInUserId());
+
+        $this->assertSame(302, $client->getResponse()->getStatusCode());
+        $this->assertStringEndsWith('/view/' . $entry->getId(), $client->getResponse()->getTargetUrl());
     }
 
     public function testMass(): void
@@ -2300,7 +2411,9 @@ class EntryControllerTest extends WallabagTestCase
         $client = $this->getTestClient();
 
         $em = $this->getEntityManager();
-        $user = $em->getRepository(User::class)->findOneBy(['username' => 'admin']);
+        $user = $em->getRepository(User::class)->findOneBy([
+            'username' => 'admin',
+        ]);
         $user->getConfig()->setDefaultHomepage($defaultHomepage);
         $em->flush();
 

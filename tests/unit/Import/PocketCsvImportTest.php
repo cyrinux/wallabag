@@ -60,7 +60,11 @@ final class PocketCsvImportTest extends TestCase
         $res = $pocketCsvImport->import();
 
         $this->assertTrue($res);
-        $this->assertSame(['skipped' => 0, 'imported' => 7, 'queued' => 0], $pocketCsvImport->getSummary());
+        $this->assertSame([
+            'skipped' => 0,
+            'imported' => 7,
+            'queued' => 0,
+        ], $pocketCsvImport->getSummary());
     }
 
     public function testImportAndMarkAllAsRead(): void
@@ -97,7 +101,11 @@ final class PocketCsvImportTest extends TestCase
 
         $this->assertTrue($res);
 
-        $this->assertSame(['skipped' => 6, 'imported' => 1, 'queued' => 0], $pocketCsvImport->getSummary());
+        $this->assertSame([
+            'skipped' => 6,
+            'imported' => 1,
+            'queued' => 0,
+        ], $pocketCsvImport->getSummary());
     }
 
     public function testImportWithRabbit(): void
@@ -129,7 +137,11 @@ final class PocketCsvImportTest extends TestCase
         $res = $pocketCsvImport->setMarkAsRead(true)->import();
 
         $this->assertTrue($res);
-        $this->assertSame(['skipped' => 0, 'imported' => 0, 'queued' => 7], $pocketCsvImport->getSummary());
+        $this->assertSame([
+            'skipped' => 0,
+            'imported' => 0,
+            'queued' => 7,
+        ], $pocketCsvImport->getSummary());
     }
 
     public function testImportWithRedis(): void
@@ -161,7 +173,11 @@ final class PocketCsvImportTest extends TestCase
         $res = $pocketCsvImport->setMarkAsRead(true)->import();
 
         $this->assertTrue($res);
-        $this->assertSame(['skipped' => 0, 'imported' => 0, 'queued' => 7], $pocketCsvImport->getSummary());
+        $this->assertSame([
+            'skipped' => 0,
+            'imported' => 0,
+            'queued' => 7,
+        ], $pocketCsvImport->getSummary());
 
         $this->assertNotEmpty($redisMock->lpop('pocket_csv'));
     }
@@ -178,7 +194,7 @@ final class PocketCsvImportTest extends TestCase
         $this->assertTrue($pocketCsvImport->import());
 
         $entries = array_map(static fn (): mixed => json_decode($redisMock->lpop('pocket_csv'), true), range(1, 3));
-        usort($entries, static fn ($a, $b): int => strcmp($a['url'], $b['url']));
+        usort($entries, static fn (array $a, array $b): int => strcmp($a['url'], $b['url']));
         $this->assertSame(['reading|tech', false], [$entries[0]['tags'], $entries[0]['is_archived']]);
         $this->assertSame(['Title', 'https://example.net/'], [$entries[1]['title'], $entries[1]['url']]);
         $this->assertSame(['tech', true], [$entries[2]['tags'], $entries[2]['is_archived']]);
@@ -212,7 +228,7 @@ final class PocketCsvImportTest extends TestCase
         $this->assertSame('ERROR', $records[0]['level_name']);
     }
 
-    private function getPocketCsvImport($unsetUser = false, $dispatched = 0)
+    private function getPocketCsvImport(bool $unsetUser = false, int $dispatched = 0): PocketCsvImport
     {
         $this->user = new User();
 

@@ -25,11 +25,7 @@ class PocketHtmlImport extends HtmlImport
 
     public function validateEntry(array $importedEntry)
     {
-        if (empty($importedEntry['url'])) {
-            return false;
-        }
-
-        return true;
+        return !empty($importedEntry['url']);
     }
 
     public function import()
@@ -41,7 +37,9 @@ class PocketHtmlImport extends HtmlImport
         }
 
         if (!file_exists($this->filepath) || !is_readable($this->filepath)) {
-            $this->logger->error('Pocket HTML Import: unable to read file', ['filepath' => $this->filepath]);
+            $this->logger->error('Pocket HTML Import: unable to read file', [
+                'filepath' => $this->filepath,
+            ]);
 
             return false;
         }

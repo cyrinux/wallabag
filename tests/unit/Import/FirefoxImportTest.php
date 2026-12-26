@@ -60,7 +60,11 @@ final class FirefoxImportTest extends TestCase
         $res = $firefoxImport->import();
 
         $this->assertTrue($res);
-        $this->assertSame(['skipped' => 0, 'imported' => 2, 'queued' => 0], $firefoxImport->getSummary());
+        $this->assertSame([
+            'skipped' => 0,
+            'imported' => 2,
+            'queued' => 0,
+        ], $firefoxImport->getSummary());
     }
 
     public function testImportAndMarkAllAsRead(): void
@@ -95,7 +99,11 @@ final class FirefoxImportTest extends TestCase
 
         $this->assertTrue($res);
 
-        $this->assertSame(['skipped' => 1, 'imported' => 1, 'queued' => 0], $firefoxImport->getSummary());
+        $this->assertSame([
+            'skipped' => 1,
+            'imported' => 1,
+            'queued' => 0,
+        ], $firefoxImport->getSummary());
     }
 
     public function testImportWithRabbit(): void
@@ -127,7 +135,11 @@ final class FirefoxImportTest extends TestCase
         $res = $firefoxImport->setMarkAsRead(true)->import();
 
         $this->assertTrue($res);
-        $this->assertSame(['skipped' => 0, 'imported' => 0, 'queued' => 1], $firefoxImport->getSummary());
+        $this->assertSame([
+            'skipped' => 0,
+            'imported' => 0,
+            'queued' => 1,
+        ], $firefoxImport->getSummary());
     }
 
     public function testImportWithRedis(): void
@@ -159,9 +171,48 @@ final class FirefoxImportTest extends TestCase
         $res = $firefoxImport->setMarkAsRead(true)->import();
 
         $this->assertTrue($res);
-        $this->assertSame(['skipped' => 0, 'imported' => 0, 'queued' => 1], $firefoxImport->getSummary());
+        $this->assertSame([
+            'skipped' => 0,
+            'imported' => 0,
+            'queued' => 1,
+        ], $firefoxImport->getSummary());
 
         $this->assertNotEmpty($redisMock->lpop('firefox'));
+    }
+
+    /**
+     * @dataProvider archivedStateProvider
+     */
+    public function testParseQueuedEntryPreservesArchivedState(array $archiveData, bool $expectedArchived): void
+    {
+        $import = $this->getFirefoxImport();
+
+        $entryRepo = $this->createMock(EntryRepository::class);
+        $entryRepo->expects($this->once())
+            ->method('findByUrlAndUserId')
+            ->willReturn(false);
+
+        $this->em
+            ->method('getRepository')
+            ->willReturn($entryRepo);
+
+        $bookmarks = json_decode(file_get_contents(__DIR__ . '/../../fixtures/Import/firefox-bookmarks.json'), true);
+        $queuedEntry = $bookmarks['children'][0]['children'][0];
+        $queuedEntry += $archiveData;
+
+        $entry = $import->parseEntry($queuedEntry);
+
+        $this->assertNotNull($entry);
+        $this->assertSame($expectedArchived, (bool) $entry->isArchived());
+    }
+
+    public static function archivedStateProvider(): array
+    {
+        return [
+            'read' => [['is_archived' => 1], true],
+            'unread' => [['is_archived' => 0], false],
+            'missing state' => [[], false],
+        ];
     }
 
     public function testImportBadFile(): void
@@ -192,7 +243,7 @@ final class FirefoxImportTest extends TestCase
         $this->assertSame('ERROR', $records[0]['level_name']);
     }
 
-    private function getFirefoxImport($unsetUser = false, $dispatched = 0)
+    private function getFirefoxImport(bool $unsetUser = false, int $dispatched = 0): FirefoxImport
     {
         $this->user = new User();
 

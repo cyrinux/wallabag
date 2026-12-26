@@ -4,7 +4,9 @@ namespace Wallabag\Import;
 
 class ImportChain
 {
-    /** @var array<string, ImportInterface> */
+    /**
+     * @var array<string, ImportInterface>
+     */
     private array $imports = [];
 
     /**
@@ -22,7 +24,7 @@ class ImportChain
      *
      * @return array<ImportInterface>
      */
-    public function getAll()
+    public function getAll(): array
     {
         return $this->imports;
     }

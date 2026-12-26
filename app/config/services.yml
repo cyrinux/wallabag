@@ -8,6 +8,8 @@ parameters:
     env(WALLABAG_LOG_LEVEL): error
     env(WALLABAG_SITE_CONFIG_FOLDERS): ''
     env(WALLABAG_COMPROMISED_PASSWORD_CHECK_ENABLED): '0'
+    env(WALLABAG_REMOTE_USER_HEADER): ''
+    env(WALLABAG_REMOTE_USER_TRUSTED_PROXIES): ''
     wallabag.site_config_folders: '%env(csv:WALLABAG_SITE_CONFIG_FOLDERS)%'
 
 services:
@@ -194,9 +196,6 @@ services:
     Scheb\TwoFactorBundle\Security\TwoFactor\Provider\Google\GoogleAuthenticatorInterface:
         alias: scheb_two_factor.security.google_authenticator
 
-    Symfony\Component\HttpFoundation\Session\SessionInterface:
-        alias: session
-
     Symfony\Component\EventDispatcher\EventDispatcherInterface:
         alias: event_dispatcher
 
@@ -234,13 +233,13 @@ services:
 
     Wallabag\Event\Subscriber\TablePrefixSubscriber:
         tags:
-            - { name: doctrine.event_subscriber }
+            - { name: doctrine.event_listener, event: loadClassMetadata }
 
     Wallabag\Event\Subscriber\SchemaAdapterSubscriber:
         arguments:
             $databaseTablePrefix: '%env(WALLABAG_TABLE_PREFIX)%'
         tags:
-            - { name: doctrine.event_subscriber }
+            - { name: doctrine.event_listener, event: postGenerateSchema }
 
     psr18.wallabag.client:
         class: Symfony\Component\HttpClient\Psr18Client
@@ -295,9 +294,13 @@ services:
         arguments:
             $parameters: '%env(REDIS_URL)%'
 
+    Wallabag\Command\Import\RedisWorkerCommand:
+        arguments:
+            $container: '@service_container'
+
     Wallabag\Event\Subscriber\SQLiteCascadeDeleteSubscriber:
         tags:
-            - { name: doctrine.event_subscriber }
+            - { name: doctrine.event_listener, event: preRemove }
 
     Wallabag\Event\Subscriber\DownloadImagesSubscriber:
         arguments:
@@ -333,6 +336,13 @@ services:
             $actionMarkAsRead: "%wallabag.action_mark_as_read%"
             $listMode: "%wallabag.list_mode%"
             $displayThumbnails: "%wallabag.display_thumbnails%"
+
+    Wallabag\Event\Subscriber\RemoteUserSubscriber:
+        arguments:
+            $remoteUserHeader: '%env(WALLABAG_REMOTE_USER_HEADER)%'
+            $remoteUserTrustedProxies: '%env(csv:WALLABAG_REMOTE_USER_TRUSTED_PROXIES)%'
+            $userManager: '@fos_user.user_manager'
+            $firewallMap: '@security.firewall.map'
 
     Wallabag\Event\Listener\AuthenticationFailureListener:
         tags:

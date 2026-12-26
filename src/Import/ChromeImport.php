@@ -23,11 +23,7 @@ class ChromeImport extends BrowserImport
 
     public function validateEntry(array $importedEntry)
     {
-        if (empty($importedEntry['url'])) {
-            return false;
-        }
-
-        return true;
+        return !empty($importedEntry['url']);
     }
 
     protected function prepareEntry(array $entry = []): array
@@ -36,7 +32,7 @@ class ChromeImport extends BrowserImport
             'title' => $entry['name'],
             'html' => false,
             'url' => $entry['url'],
-            'is_archived' => (int) $this->markAsRead,
+            'is_archived' => (int) ($this->markAsRead || ($entry['is_archived'] ?? false)),
             'is_starred' => false,
             'tags' => '',
             'created_at' => $this->convertChromeDateToUnixTimestamp($entry['date_added'] ?? null),

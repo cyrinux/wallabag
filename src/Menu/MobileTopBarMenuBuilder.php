@@ -18,6 +18,9 @@ readonly class MobileTopBarMenuBuilder
     ) {
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
     #[AsMenuBuilder(name: 'wallabag_mobile_topbar')]
     public function createMenu(array $options): ItemInterface
     {
@@ -37,19 +40,40 @@ readonly class MobileTopBarMenuBuilder
         $left = $menu->addChild('left');
         $left->addChild('sidebar', [
             'label' => 'menu',
-            'linkAttributes' => ['data-target' => 'slide-out', 'class' => 'sidenav-trigger'],
-            'extras' => ['kind' => 'button', 'icon' => 'menu'],
+            'linkAttributes' => [
+                'data-target' => 'slide-out',
+                'class' => 'sidenav-trigger',
+            ],
+            'extras' => [
+                'kind' => 'button',
+                'icon' => 'menu',
+            ],
         ]);
         $lastList = $this->entriesList->getLast();
         $left->addChild('back', [
             'label' => 'menu.left.back_to_homepage',
-            'linkAttributes' => ['class' => 'waves-effect'],
-            'extras' => ['icon' => 'arrow_back'],
-        ] + (null === $lastList ? ['route' => 'homepage'] : ['uri' => $lastList]));
+            'linkAttributes' => [
+                'class' => 'waves-effect',
+            ],
+            'extras' => [
+                'icon' => 'arrow_back',
+            ],
+        ] + (null === $lastList ? [
+            'route' => 'homepage',
+        ] : [
+            'uri' => $lastList,
+        ]));
 
-        $right = $menu->addChild('right', ['childrenAttributes' => ['class' => 'right']]);
+        $right = $menu->addChild('right', [
+            'childrenAttributes' => [
+                'class' => 'right',
+            ],
+        ]);
 
-        foreach ($this->menus->get('wallabag_entry_actions', ['entry' => $entry, 'redirect' => $options['redirect']])->getChildren() as $child) {
+        foreach ($this->menus->get('wallabag_entry_actions', [
+            'entry' => $entry,
+            'redirect' => $options['redirect'],
+        ])->getChildren() as $child) {
             $right->addChild($child->copy());
         }
 
